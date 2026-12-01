@@ -330,7 +330,7 @@
     { id: 'script', name: '대본', desc: '훅 3개 + 대본 + 비트 시트', copy: '/ig-reel 이 주제로 릴스 대본 써줘. 첫 문장만 다른 버전 3개로. 주제: ' },
     { id: 'make', name: '제작', desc: '직접 촬영하거나, 녹음만 하고 클로드 코드로 모션그래픽' },
     { id: 'post', name: '게시', desc: '인스타 앱에서 공유 직전 파일럿(테스트) 켜기 → 아래에 기록' },
-    { id: 'audit', name: '분석', desc: '24시간 뒤 인사이트 캡처해서 분석 맡기기', copy: '/ig-audit 뭐가 잘 됐고, 몇 초에서 넘겼는지 분석해줘' },
+    { id: 'audit', name: '분석', desc: '24시간 뒤 인사이트에서 조회수·공유·팔로우 적고 분석 맡기기', copy: '/ig-audit 뭐가 잘 됐고, 몇 초에서 넘겼는지 분석해줘' },
     { id: 'improve', name: '개선', desc: '훅·첫 3초 고치고 다시 리서치로', copy: '분석 결과 반영해서 다음 대본 고쳐줘' }
   ];
   const RL_STATUS = { testing: '테스트 중', shared: '팔로워 공개', hold: '보류' };
@@ -354,6 +354,8 @@
       views: numOrNull(i.views),
       retention: numOrNull(i.retention),
       drop: numOrNull(i.drop),
+      shares: numOrNull(i.shares),
+      follows: numOrNull(i.follows),
       status: RL_STATUS[i.status] ? i.status : 'testing'
     }));
     return { prep, routine, items };
@@ -387,17 +389,33 @@
     else fallback();
   }
 
+  // 조회 1만 회당 몇 번인지. 조회수가 다른 릴스끼리 비교하려고.
+  const per10k = (n, views) => (n === null || !views ? null : Math.round((n / views) * 10000));
+  const PER10K_GOOD = 30;      // 1만 회당 팔로우 30 이상이면 전환이 좋은 편
+  const PER10K_WEAK = 5;       // 10만 회 넘었는데 5 미만이면 조회만 많은 릴스
+
+  function rateText(o) {
+    const parts = [];
+    if (o.views !== null) parts.push(`조회수 ${o.views.toLocaleString('ko-KR')}`);
+    if (o.retention !== null) parts.push(`유지율 ${o.retention}%`);
+    if (o.shares !== null) parts.push(`공유 ${o.shares.toLocaleString('ko-KR')}` + (per10k(o.shares, o.views) !== null ? `(1만당 ${per10k(o.shares, o.views)})` : ''));
+    if (o.follows !== null) parts.push(`팔로우 ${o.follows.toLocaleString('ko-KR')}` + (per10k(o.follows, o.views) !== null ? `(1만당 ${per10k(o.follows, o.views)})` : ''));
+    return parts.join(', ');
+  }
+
   function auditPrompt(i) {
     const lines = [`/ig-audit 파일럿(테스트) 릴스 성과 분석해줘.`, `- 주제: ${i.topic}`, `- 훅(첫 문장): ${i.hook}`];
     if (i.views !== null) lines.push(`- 조회수: ${i.views.toLocaleString('ko-KR')}`);
     if (i.retention !== null) lines.push(`- 평균 시청 유지율: ${i.retention}%`);
     if (i.drop !== null) lines.push(`- 많이 넘긴 지점: ${i.drop}초`);
+    if (i.shares !== null) lines.push(`- 공유: ${i.shares.toLocaleString('ko-KR')}` + (per10k(i.shares, i.views) !== null ? ` (조회 1만 회당 ${per10k(i.shares, i.views)})` : ''));
+    if (i.follows !== null) lines.push(`- 팔로우: ${i.follows.toLocaleString('ko-KR')}` + (per10k(i.follows, i.views) !== null ? ` (조회 1만 회당 ${per10k(i.follows, i.views)})` : ''));
     const others = reels.items.filter((o) => o.id !== i.id && o.topic === i.topic && o.views !== null);
     if (others.length) {
       lines.push('- 같은 주제 다른 훅 비교:');
-      others.forEach((o) => lines.push(`  · "${o.hook}" → 조회수 ${o.views.toLocaleString('ko-KR')}${o.retention !== null ? `, 유지율 ${o.retention}%` : ''}`));
+      others.forEach((o) => lines.push(`  · "${o.hook}" → ${rateText(o)}`));
     }
-    lines.push('뭐가 잘 됐고, 몇 초에서 넘겼는지, 다음엔 훅·첫 3초를 어떻게 고칠지 알려줘.');
+    lines.push('조회수보다 공유·팔로우 전환을 중심으로, 뭐가 잘 됐고 몇 초에서 넘겼는지, 다음엔 훅·첫 3초·마지막 댓글 유도를 어떻게 고칠지 알려줘.');
     return lines.join('\n');
   }
 
@@ -406,6 +424,8 @@
       + (i.views !== null ? ` 조회수 ${i.views.toLocaleString('ko-KR')}` : '')
       + (i.retention !== null ? `, 유지율 ${i.retention}%` : '')
       + (i.drop !== null ? `, ${i.drop}초에서 많이 넘겼어` : '')
+      + (per10k(i.follows, i.views) !== null ? `, 조회 1만 회당 팔로우 ${per10k(i.follows, i.views)}` : '')
+      + (per10k(i.shares, i.views) !== null ? `, 공유 ${per10k(i.shares, i.views)}` : '')
       + '. 내용은 그대로 두고 첫 문장만 다른 버전 3개로.';
   }
 
@@ -440,8 +460,8 @@
     $('#rlWeek').textContent = reels.items.filter((i) => i.at >= weekAgo).length;
     $('#rlPending').textContent = reels.items.filter((i) => i.status === 'testing' && i.views === null && nowTs - i.at >= 24 * HOUR).length;
     $('#rlShared').textContent = reels.items.filter((i) => i.status === 'shared').length;
-    const best = reels.items.reduce((m, i) => (i.views !== null && i.views > m ? i.views : m), -1);
-    $('#rlBest').textContent = best < 0 ? '–' : (best >= 10000 ? `${(best / 10000).toFixed(best >= 100000 ? 0 : 1)}만` : best.toLocaleString('ko-KR'));
+    const best = reels.items.reduce((m, i) => { const r = per10k(i.follows, i.views); return r !== null && r > m ? r : m; }, -1);
+    $('#rlBest').textContent = best < 0 ? '–' : best.toLocaleString('ko-KR');
 
     $('#rlCount').textContent = reels.items.length ? `${reels.items.length}개` : '';
     if (!reels.items.length) {
@@ -452,7 +472,15 @@
       const age = nowTs - i.at;
       const wait = age < 24 * HOUR ? `<span class="rl-wait">분석까지 ${Math.ceil((24 * HOUR - age) / HOUR)}시간</span>`
         : (i.views === null && i.status === 'testing' ? '<span class="rl-wait due">숫자 넣을 시간</span>' : '');
-      const hot = i.views !== null && i.views >= 100000 ? '<span class="rl-hot">10만+ · 광고 후보</span>' : '';
+      const fr = per10k(i.follows, i.views);
+      const sr = per10k(i.shares, i.views);
+      let hot = '';
+      if (fr !== null && fr >= PER10K_GOOD) hot += '<span class="rl-hot">팔로우 전환 좋음</span>';
+      if (i.views !== null && i.views >= 100000) {
+        hot += (fr !== null && fr < PER10K_WEAK) ? '<span class="rl-wait">조회만 많음</span>' : '<span class="rl-hot">10만+ · 광고 후보</span>';
+      }
+      const rates = (fr !== null || sr !== null)
+        ? `<div class="rl-rate">조회 1만 회당 · 공유 <b>${sr ?? '–'}</b> · 팔로우 <b>${fr ?? '–'}</b></div>` : '';
       return `<li class="rl-item" data-rl="${i.id}" data-status="${i.status}">
         <div class="rl-item-top">
           <div class="rl-item-title"><b>${esc(i.topic)}</b><span class="rl-hook">“${esc(i.hook)}”</span></div>
@@ -463,7 +491,10 @@
           <label>조회수<input type="number" inputmode="numeric" min="0" data-rl-field="views" value="${i.views ?? ''}" placeholder="–"></label>
           <label>유지율 %<input type="number" inputmode="decimal" min="0" max="100" step="0.1" data-rl-field="retention" value="${i.retention ?? ''}" placeholder="–"></label>
           <label>이탈 초<input type="number" inputmode="decimal" min="0" step="0.5" data-rl-field="drop" value="${i.drop ?? ''}" placeholder="–"></label>
+          <label>공유<input type="number" inputmode="numeric" min="0" data-rl-field="shares" value="${i.shares ?? ''}" placeholder="–"></label>
+          <label>팔로우<input type="number" inputmode="numeric" min="0" data-rl-field="follows" value="${i.follows ?? ''}" placeholder="–"></label>
         </div>
+        ${rates}
         <div class="rl-acts">
           <div class="rl-seg" role="group" aria-label="상태">
             ${Object.keys(RL_STATUS).map((k) => `<button type="button" data-rl-status="${k}" class="${i.status === k ? 'on' : ''}">${RL_STATUS[k]}</button>`).join('')}
@@ -712,7 +743,7 @@
     const topic = $('#rlTopic').value.trim();
     const hook = $('#rlHook').value.trim();
     if (!topic || !hook) return;
-    reels.items.unshift({ id: uid(), topic, hook, at: Date.now(), views: null, retention: null, drop: null, status: 'testing' });
+    reels.items.unshift({ id: uid(), topic, hook, at: Date.now(), views: null, retention: null, drop: null, shares: null, follows: null, status: 'testing' });
     if (reels.items.length > 200) reels.items = reels.items.slice(0, 200);
     reels.routine.done.post = true;
     saveReels();

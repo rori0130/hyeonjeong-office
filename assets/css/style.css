@@ -524,7 +524,11 @@ h2,h3,h4{font-weight:700}
 .rl-wait{padding:0 6px;border-radius:6px;font-weight:800;background:#F6F1DE;color:#6A5320}
 .rl-wait.due{background:var(--lemon-soft);color:var(--lemon-deep)}
 .rl-hot{padding:0 6px;border-radius:6px;font-weight:800;background:#EDF6EC;color:#4C7A53}
-.rl-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.rl-nums{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:8px}
+.rl-nums label{grid-column:span 2}
+.rl-nums label:nth-child(n+4){grid-column:span 3}
+.rl-rate{margin-top:6px;font-size:10.5px;color:var(--ink-2)}
+.rl-rate b{color:var(--green-deep);font-weight:800}
 .rl-nums label{display:flex;flex-direction:column;gap:3px;font-size:9.5px;font-weight:700;color:var(--ink-3)}
 .rl-nums input{width:100%;min-width:0;border:1px solid var(--line);background:#FFFDF6;border-radius:10px;padding:7px 8px;font:inherit;font-size:12.5px;color:var(--ink)}
 .rl-acts{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:8px}
